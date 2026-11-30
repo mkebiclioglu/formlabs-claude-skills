@@ -1,0 +1,88 @@
+name: MCP version bump
+
+# Daily: when npm has a newer formlabs-local-mcp than the plugin pins (and it carries build provenance),
+# pin it everywhere, bump the plugin's patch version, and open a PR that merges itself once validate passes.
+
+on:
+  schedule:
+    - cron: "11 12 * * *" # daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: mcp-bump
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Look for a newer formlabs-local-mcp
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(jq -r '.mcpServers[].args[] | select(startswith("formlabs-local-mcp@"))' plugins/formlabs/.mcp.json | head -n1 | cut -d@ -f2)
+          latest=$(npm view formlabs-local-mcp version)
+          for v in "$current" "$latest"; do [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Unexpected version '$v'"; exit 1; }; done
+          if [ "$latest" = "$current" ] || [ "$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -n1)" != "$latest" ]; then
+            echo "Up to date with formlabs-local-mcp $current"; exit 0
+          fi
+          provenance=$(npm view "formlabs-local-mcp@$latest" dist.attestations.provenance.predicateType)
+          [ "$provenance" = "https://slsa.dev/provenance/v1" ] || { echo "::error::formlabs-local-mcp@$latest has no build provenance; not pinning it"; exit 1; }
+          branch="mcp-bump/$latest"
+          if [ -n "$(gh pr list --head "$branch" --state all --json number --jq '.[].number')" ]; then
+            echo "A PR for formlabs-local-mcp $latest already exists"; exit 0
+          fi
+          plugin=$(jq -r .version plugins/formlabs/.claude-plugin/plugin.json)
+          next=$(awk -F. '{ printf "%d.%d.%d", $1, $2, $3 + 1 }' <<<"$plugin")
+          { echo "update=true"; echo "current=$current"; echo "latest=$latest"; echo "plugin=$plugin"; echo "next=$next"; echo "branch=$branch"; } >> "$GITHUB_OUTPUT"
+
+      - name: Pin the new version
+        if: steps.check.outputs.update == 'true'
+        env:
+          CURRENT: ${{ steps.check.outputs.current }}
+          LATEST: ${{ steps.check.outputs.latest }}
+          PLUGIN: ${{ steps.check.outputs.plugin }}
+          NEXT: ${{ steps.check.outputs.next }}
+        run: |
+          grep -rlF --exclude-dir=.git "formlabs-local-mcp@$CURRENT" . | xargs sed -i "s/formlabs-local-mcp@${CURRENT//./\\.}/formlabs-local-mcp@$LATEST/g"
+          sed -i "s/\"version\": \"${PLUGIN//./\\.}\"/\"version\": \"$NEXT\"/" .claude-plugin/marketplace.json plugins/formlabs/.claude-plugin/plugin.json
+          sed -i "s/placeholder: \"${PLUGIN//./\\.}\"/placeholder: \"$NEXT\"/" .github/ISSUE_TEMPLATE/bug_report.yml
+          git diff --stat
+          python3 scripts/validate.py
+
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        if: steps.check.outputs.update == 'true'
+        id: app
+        with:
+          client-id: ${{ vars.PREFORM_BOT_CLIENT_ID }}
+          private-key: ${{ secrets.PREFORM_BOT_PRIVATE_KEY }}
+          repositories: ${{ github.event.repository.name }}
+
+      - name: Open the pull request and enable auto-merge
+        if: steps.check.outputs.update == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BOT: ${{ steps.app.outputs.app-slug }}
+          LATEST: ${{ steps.check.outputs.latest }}
+          NEXT: ${{ steps.check.outputs.next }}
+          BRANCH: ${{ steps.check.outputs.branch }}
+        run: |
+          bot_id=$(gh api "/users/${BOT}%5Bbot%5D" --jq .id)
+          git config user.name "${BOT}[bot]"
+          git config user.email "${bot_id}+${BOT}[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -qam "Release $NEXT: formlabs-local-mcp $LATEST"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+          url=$(gh pr create --base main --head "$BRANCH" --title "Release $NEXT: formlabs-local-mcp $LATEST" --label preform-update --label auto-merge \
+            --body "Pins [formlabs-local-mcp $LATEST](https://github.com/mkebiclioglu/formlabs-local-mcp/releases/tag/v$LATEST) in the plugin, install scripts and docs, and bumps the plugin to $NEXT. Merges by itself once validate passes.")
+          echo "$url"
+          gh pr merge "$url" --auto --squash
