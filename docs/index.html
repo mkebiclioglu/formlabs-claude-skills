@@ -349,7 +349,7 @@
 
 <h2 id="trust">What it will not do</h2>
 <ul>
-  <li>Send a job without your yes. <code>print_to_printer</code> is gated in the skill and flagged as destructive to the client.</li>
+  <li>Send a job without your yes. <code>print_to_printer</code> is gated in the skill and flagged as destructive to the client. To make printing impossible rather than gated, set <code>FORMLABS_TOOLS=prep</code> and the tool is not there at all; <code>FORMLABS_ALLOWED_PRINTERS=Form 4</code> allows only the virtual printer.</li>
   <li>Touch files outside the folders you allow (your home directory by default), or hidden folders like <code>~/.ssh</code>, whatever a prompt says.</li>
   <li>Install PreFormServer from anywhere but <code>downloads.formlabs.com</code>, or without a valid Formlabs code signature.</li>
   <li>See your Formlabs password. <code>login</code> reads it from the environment and never returns tokens to the model.</li>

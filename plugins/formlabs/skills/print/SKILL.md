@@ -60,6 +60,10 @@ configured, tell the user how to add them; never ask for a password in chat.
 - If `print_to_printer` fails with a printer-not-found or 4xx error, do not
   retry. Ask the user to check the printer is on and on the same network, or to
   give its IP address.
+- If `print_to_printer` is not available, or fails with `PRINTER_NOT_ALLOWED`,
+  the user has limited this server (`FORMLABS_TOOLS`, `FORMLABS_ALLOWED_PRINTERS`).
+  Do not look for another way to reach the printer: `save_form` the job, give the
+  path, and name the setting that blocked the upload.
 - Never call `auto_layout` on SLS or `auto_pack` on SLA.
 - No task lists; brief progress notes between long steps.
 - Finish by reporting the `job_id` and what the printer will do next (queued or
