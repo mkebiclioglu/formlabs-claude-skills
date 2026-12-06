@@ -35,10 +35,19 @@ jobs:
           if [ "$latest" = "$current" ] || [ "$(printf '%s\n%s\n' "$current" "$latest" | sort -V | tail -n1)" != "$latest" ]; then
             echo "Up to date with formlabs-local-mcp $current"; exit 0
           fi
-          provenance=$(npm view "formlabs-local-mcp@$latest" dist.attestations.provenance.predicateType)
-          [ "$provenance" = "https://slsa.dev/provenance/v1" ] || { echo "::error::formlabs-local-mcp@$latest has no build provenance; not pinning it"; exit 1; }
+          # Provenance alone proves little: any repository can attest a package it is allowed to publish.
+          # It has to say the release workflow of the server's own repository built this version from its tag,
+          # and the registry's signatures on it have to verify.
+          built=$(curl -fsSL --proto '=https' --max-time 60 "$(npm view "formlabs-local-mcp@$latest" dist.attestations.url)" \
+            | jq -r '.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1") | .bundle.dsseEnvelope.payload | @base64d | fromjson
+                     | .predicate.buildDefinition.externalParameters.workflow | "\(.repository) \(.path) \(.ref)"')
+          [ "$built" = "https://github.com/mkebiclioglu/formlabs-local-mcp .github/workflows/release.yml refs/tags/v$latest" ] \
+            || { echo "::error::formlabs-local-mcp@$latest was not built by the release workflow from its tag ('$built'); not pinning it"; exit 1; }
+          scratch=$(mktemp -d)
+          (cd "$scratch" && npm init -y >/dev/null && npm install --ignore-scripts --no-audit --no-fund "formlabs-local-mcp@$latest" >/dev/null && npm audit signatures) \
+            || { echo "::error::formlabs-local-mcp@$latest failed signature verification; not pinning it"; exit 1; }
           branch="mcp-bump/$latest"
-          if [ -n "$(gh pr list --head "$branch" --state all --json number --jq '.[].number')" ]; then
+          if [ -n "$(gh pr list --head "$branch" --state all --json number,isCrossRepository --jq '.[] | select(.isCrossRepository | not) | .number')" ]; then
             echo "A PR for formlabs-local-mcp $latest already exists"; exit 0
           fi
           plugin=$(jq -r .version plugins/formlabs/.claude-plugin/plugin.json)
