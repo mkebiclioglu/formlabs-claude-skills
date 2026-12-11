@@ -26,13 +26,19 @@ If the tool does not exist, the MCP server did not start. Run `node --version`:
 `preform_status` reports `installed`, `executable`, `version`, `mode` and
 `managed_install_dir`.
 
-If `installed` is false, explain: PreFormServer is Formlabs' headless PreForm, about
-170 MB, downloaded from Formlabs and checked against Formlabs' code signature
-before it is installed into a folder the user owns. Ask for permission, then call
-`install_preform_server`. Report the version it installed.
+`installed` only describes this machine. Before offering to install, check whether
+PreFormServer is meant to run here at all:
 
-If `mode` is `remote`, PreFormServer runs on another machine over ssh; the install
-step applies there, not here.
+- `mode` is `remote`: it runs on another machine over ssh. Installing applies
+  there, not here.
+- `hint` says this server connects to a PreFormServer that is already running, or
+  `path_map` is not empty (a preform-linux container): something else runs it.
+  Do not install; go to step 3.
+
+Otherwise, if `installed` is false, explain: PreFormServer is Formlabs' headless
+PreForm, about 170 MB, downloaded from Formlabs and checked against Formlabs' code
+signature before it is installed into a folder the user owns. Ask for permission,
+then call `install_preform_server`. Report the version it installed.
 
 On Linux, `executable` ends in `.exe`: PreFormServer is the Windows build run
 through Wine (`launcher`), which needs Wine 11.5 or newer from WineHQ and a display

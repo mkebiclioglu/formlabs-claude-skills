@@ -26,11 +26,14 @@ try { claude plugin marketplace add mkebiclioglu/formlabs-claude-skills | Out-Nu
 try { claude plugin marketplace update formlabs-claude-skills | Out-Null } catch {}
 Write-Host "Installing the formlabs plugin..."
 claude plugin install formlabs@formlabs-claude-skills --scope user
+# "Stop" does not cover programs, only cmdlets: their exit codes have to be checked by hand.
+if ($LASTEXITCODE -ne 0) { throw "Installing the formlabs plugin failed (exit code $LASTEXITCODE)." }
 # If it was already installed, bring it up to the marketplace's current version.
 try { claude plugin update formlabs@formlabs-claude-skills | Out-Null } catch {}
 
 Write-Host "Installing PreFormServer from Formlabs (verifying signature)..."
 npx -y $Package install-preform
+if ($LASTEXITCODE -ne 0) { throw "Installing PreFormServer failed (exit code $LASTEXITCODE). Nothing was installed; the message above says why." }
 
 Write-Host ""
 Write-Host "Done. Start Claude Code and run /formlabs:setup to confirm, then try:"

@@ -37,7 +37,8 @@ configured, tell the user how to add them; never ask for a password in chat.
 
 ## Pipeline
 
-1. `create_scene`.
+1. `create_scene`. Keep the `id` it returns and pass it as `scene_id` to every
+   later call, including `print_to_printer`.
 2. `import_model` per file (defaults `REPAIR`, `MILLIMETERS`).
 3. `auto_orient`.
 4. `auto_support`.
