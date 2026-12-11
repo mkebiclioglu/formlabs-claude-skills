@@ -12,7 +12,7 @@
 
 set -eu
 
-PACKAGE="formlabs-local-mcp@1.1.2"
+PACKAGE="formlabs-local-mcp@1.1.3"
 
 say() { printf '%s\n' "$*"; }
 fail() { say "error: $*" >&2; exit 1; }
