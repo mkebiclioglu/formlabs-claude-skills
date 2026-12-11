@@ -34,7 +34,8 @@ Ask for all missing items in ONE question, not one at a time:
 
 ## Pipeline
 
-1. `create_scene` with the chosen `scene_settings`.
+1. `create_scene` with the chosen `scene_settings`. Keep the `id` it returns and
+   pass it as `scene_id` to every later call, so nothing lands in another scene.
 2. `import_model` for each file. Keep the defaults (`REPAIR`, `MILLIMETERS`)
    unless the user says the file is in inches.
 3. `auto_orient`.
